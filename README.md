@@ -9,30 +9,27 @@
 - **分頁瀏覽**：清單預設每頁顯示 500 筆（可切換 `200` / `500` / `1000` / `2000` / `全部`），避免大量檔案造成捲動軸難拖曳。
 - **複選功能**：支援多筆選取與批次操作（如批次匯出 SPR 影格）。
 
-# 致謝與來源
-原始程式版權與功勞歸屬於 [joyjoyjoy8112-pixel/LineageSpriteStudio](https://github.com/joyjoyjoy8112-pixel/LineageSpriteStudio)。若原作者對此分支有任何疑慮，或希望調整／移除，歡迎開 Issue 或直接聯繫告知。
-
 ## 編譯方式
 ```powershell
 cd ClientInspector
 dotnet publish -c Release -r win-x64 --self-contained true
+```
 
-# English Overview
-This fork is based on joyjoyjoy8112-pixel/LineageSpriteStudio. Only the ClientInspector (LineageClientInspector) subproject has been modified; the main LineageSpriteStudio project at the root remains untouched.
+## 致謝與來源
+原始程式版權與功勞歸屬於 [joyjoyjoy8112-pixel/LineageSpriteStudio](https://github.com/joyjoyjoy8112-pixel/LineageSpriteStudio)。若原作者對此分支有任何疑慮，或希望調整／移除，歡迎開 Issue 或直接聯繫告知。
 
-Changes in This Fork
-Traditional Chinese (zh-TW) Localization: Translated UI labels, dialogs, search statuses, build logs, and error messages in ClientInspectorForm.cs and SprEditorPanel.cs, and fixed type filtering for DB backup / SQL entries.
+---
 
-Grouped Sprite List: Added a left-hand group panel that groups action files such as 51-0.spr–51-47.spr into 51 (48) for faster browsing.
+## English Overview
 
-Quick Filter & Container Filter: Added instant path/name/ID filtering and an IDX/PAK container dropdown filter.
+This fork is based on [joyjoyjoy8112-pixel/LineageSpriteStudio](https://github.com/joyjoyjoy8112-pixel/LineageSpriteStudio). Only the **`ClientInspector` (`LineageClientInspector`)** subproject has been modified; the main `LineageSpriteStudio` project at the root remains untouched.
 
-Pagination: Added paging to the main grid (default 500 rows per page; selectable 200 / 500 / 1000 / 2000 / All) for smoother scrolling with large client archives.
-
-Multi-Select Support: Enabled multi-row selection and batch actions (such as batch SPR frame export).
-
-Credits
-All credit for the original software goes to joyjoyjoy8112-pixel/LineageSpriteStudio. If the original author has any concerns or would like this fork adjusted or removed, please open an issue or reach out
+### Changes in This Fork
+- **Traditional Chinese (zh-TW) Localization**: Translated UI labels, dialogs, search statuses, build logs, and error messages in `ClientInspectorForm.cs` and `SprEditorPanel.cs`, and fixed type filtering for DB backup / SQL entries.
+- **Grouped Sprite List**: Added a left-hand group panel that groups action files such as `51-0.spr`–`51-47.spr` into `51 (48)` for faster browsing.
+- **Quick Filter & Container Filter**: Added instant path/name/ID filtering and an `IDX/PAK` container dropdown filter.
+- **Pagination**: Added paging to the main grid (default 500 rows per page; selectable `200` / `500` / `1000` / `2000` / `All`) for smoother scrolling with large client archives.
+- **Multi-Select Support**: Enabled multi-row selection and batch actions (such as batch SPR frame export).
 
 ### Build
 ```powershell
@@ -40,6 +37,10 @@ cd ClientInspector
 dotnet publish -c Release -r win-x64 --self-contained true
 ```
 
+### Credits
+All credit for the original software goes to [joyjoyjoy8112-pixel/LineageSpriteStudio](https://github.com/joyjoyjoy8112-pixel/LineageSpriteStudio). If the original author has any concerns or would like this fork adjusted or removed, please open an issue or reach out.
+
+---
 
 # Lineage Sprite Studio V2.3.4
 
