@@ -1,4 +1,4 @@
-using System.Drawing.Imaging;
+﻿using System.Drawing.Imaging;
 using System.IO.Compression;
 using System.Text.RegularExpressions;
 
@@ -37,15 +37,15 @@ internal sealed class SprEditorPanel : UserControl
     };
 
     private readonly NumericUpDown frame = new() { Minimum = 0, Maximum = 0, Width = 82 };
-    private readonly Button autoPlay = new() { Text = "자동 ▶", AutoSize = true };
-    private readonly Button extractFrame = new() { Text = "현재 프레임 PNG 추출", AutoSize = true };
-    private readonly Button extractAll = new() { Text = "전체 프레임 PNG 추출", AutoSize = true };
-    private readonly Button loadFramePng = new() { Text = "현재 프레임 PNG 불러오기", AutoSize = true };
-    private readonly Button loadPngFolder = new() { Text = "PNG 폴더로 SPR 재생성", AutoSize = true };
-    private readonly Button loadModifiedSpr = new() { Text = "수정 SPR 불러오기", AutoSize = true };
-    private readonly Button tintAll = new() { Text = "전체 SPR 색상 테스트", AutoSize = true };
-    private readonly Button reset = new() { Text = "수정본 초기화", AutoSize = true };
-    private readonly Button saveBack = new() { Text = "현재 수정 SPR 원본에 저장", AutoSize = true };
+    private readonly Button autoPlay = new() { Text = "自動 ▶", AutoSize = true };
+    private readonly Button extractFrame = new() { Text = "匯出目前影格 PNG", AutoSize = true };
+    private readonly Button extractAll = new() { Text = "匯出全部影格 PNG", AutoSize = true };
+    private readonly Button loadFramePng = new() { Text = "載入目前影格 PNG", AutoSize = true };
+    private readonly Button loadPngFolder = new() { Text = "從 PNG 資料夾重建 SPR", AutoSize = true };
+    private readonly Button loadModifiedSpr = new() { Text = "載入修改 SPR", AutoSize = true };
+    private readonly Button tintAll = new() { Text = "整體 SPR 色彩測試", AutoSize = true };
+    private readonly Button reset = new() { Text = "重設修改版", AutoSize = true };
+    private readonly Button saveBack = new() { Text = "將目前修改 SPR 存回原始檔", AutoSize = true };
     private readonly Label frameInfo = new() { AutoSize = true, Margin = new Padding(8, 7, 0, 0) };
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 120 };
 
@@ -59,6 +59,7 @@ internal sealed class SprEditorPanel : UserControl
     private bool rendering;
 
     public Func<byte[], Task>? SaveBackAsync { get; set; }
+    public Func<Task<bool>>? ExportAllFramesOverrideAsync { get; set; }
 
     public SprEditorPanel()
     {
@@ -68,14 +69,17 @@ internal sealed class SprEditorPanel : UserControl
         var toolbar = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 82,
+            Height = 115,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(0, 115),
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = true,
-            AutoScroll = true,
+            AutoScroll = false,
             Padding = new Padding(6)
         };
 
-        toolbar.Controls.Add(new Label { Text = "프레임", AutoSize = true, Margin = new Padding(3, 8, 2, 0) });
+        toolbar.Controls.Add(new Label { Text = "影格", AutoSize = true, Margin = new Padding(3, 8, 2, 0) });
         toolbar.Controls.Add(frame);
         toolbar.Controls.Add(autoPlay);
         toolbar.Controls.Add(frameInfo);
@@ -100,13 +104,26 @@ internal sealed class SprEditorPanel : UserControl
         {
             Dock = DockStyle.Fill,
             Orientation = Orientation.Vertical,
-            SplitterDistance = 350
+            SplitterDistance = 220
+        };
+        split.Resize += (_, _) =>
+        {
+            if (split.Width > 200)
+            {
+                int target = split.Width / 2;
+                int min = split.Panel1MinSize;
+                int max = split.Width - split.Panel2MinSize - split.SplitterWidth;
+                if (max > min)
+                    split.SplitterDistance = Math.Clamp(target, min, max);
+            }
         };
         split.Panel1.Controls.Add(left);
         split.Panel2.Controls.Add(right);
 
         Controls.Add(split);
         Controls.Add(toolbar);
+        toolbar.SendToBack();
+        split.BringToFront();
 
         frame.ValueChanged += async (_, _) => await RenderAsync();
         autoPlay.Click += (_, _) => ToggleAutoPlay();
@@ -176,19 +193,18 @@ internal sealed class SprEditorPanel : UserControl
         var mod = SprInfo.Analyze(modifiedDecoded);
 
         originalInfo.Text =
-            $"원본 SPR | {originalFormat.FrameCount}프레임 | " +
+            $"原始 SPR | {originalFormat.FrameCount} 影格 | " +
             $"{(originalFormat.IsPalette ? $"Palette {originalFormat.PaletteSize}" : "RGB555")} | " +
             $"Type {originalFormat.FrameType} | {(originalWasZlib ? "ZLIB" : "RAW")} | " +
-            $"{originalStored.LongLength:N0} bytes\r\n위치: {sourceInfo}";
+            $"{originalStored.LongLength:N0} bytes\r\n位置: {sourceInfo}";
 
         byte[] modifiedStored = GetModifiedStoredBytes();
         modifiedInfo.Text =
-            $"수정 SPR | {mod.FrameCount}프레임 | " +
+            $"修改 SPR | {mod.FrameCount} 影格 | " +
             $"{(mod.IsPalette ? $"Palette {mod.PaletteSize}" : "RGB555")} | " +
-            $"Type {mod.FrameType} | 저장 {(originalWasZlib ? "ZLIB" : "RAW")} | " +
+            $"Type {mod.FrameType} | 儲存 {(originalWasZlib ? "ZLIB" : "RAW")} | " +
             $"{modifiedStored.LongLength:N0} bytes";
 
-        frameInfo.Text = $"0 / {Math.Max(0, originalFormat.FrameCount - 1)}";
     }
 
     private byte[] GetModifiedStoredBytes()
@@ -229,7 +245,7 @@ internal sealed class SprEditorPanel : UserControl
         }
         catch (Exception ex)
         {
-            modifiedInfo.Text = "SPR 프레임 표시 실패: " + ex.Message;
+            modifiedInfo.Text = "SPR 影格顯示失敗: " + ex.Message;
             StopAutoPlay();
         }
         finally
@@ -250,13 +266,13 @@ internal sealed class SprEditorPanel : UserControl
             return;
 
         timer.Start();
-        autoPlay.Text = "정지 ■";
+        autoPlay.Text = "停止 ■";
     }
 
     private void StopAutoPlay()
     {
         timer.Stop();
-        autoPlay.Text = "자동 ▶";
+        autoPlay.Text = "自動 ▶";
     }
 
     private void AdvanceFrame()
@@ -295,20 +311,23 @@ internal sealed class SprEditorPanel : UserControl
             bmp.Save(path, ImageFormat.Png);
 
             MessageBox.Show(this,
-                $"현재 원본 프레임을 추출했습니다.\n\n{path}",
-                "SPR 프레임 추출",
+                $"已匯出目前原始影格。\n\n{path}",
+                "匯出 SPR 影格",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "SPR 프레임 추출 실패",
+            MessageBox.Show(this, ex.Message, "匯出 SPR 影格失敗",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
     private async Task ExtractAllFramesAsync()
     {
+        if (ExportAllFramesOverrideAsync != null && await ExportAllFramesOverrideAsync())
+            return;
+
         if (originalDecoded == null)
             return;
 
@@ -325,14 +344,14 @@ internal sealed class SprEditorPanel : UserControl
             }
 
             MessageBox.Show(this,
-                $"원본 SPR 전체 {count:N0}프레임을 PNG로 추출했습니다.\n\n{folder}",
-                "SPR 전체 프레임 추출",
+                $"已將原始 SPR 全部 {count:N0} 個影格匯出為 PNG。\n\n{folder}",
+                "匯出 SPR 全部影格",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "SPR 전체 추출 실패",
+            MessageBox.Show(this, ex.Message, "匯出 SPR 全部影格失敗",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
@@ -344,8 +363,8 @@ internal sealed class SprEditorPanel : UserControl
 
         using var dlg = new OpenFileDialog
         {
-            Title = "현재 프레임에 사용할 PNG 선택",
-            Filter = "PNG 이미지 (*.png)|*.png|이미지 파일|*.png;*.bmp;*.jpg;*.jpeg"
+            Title = "選擇要套用到目前影格的 PNG",
+            Filter = "PNG 圖片 (*.png)|*.png|圖片檔案|*.png;*.bmp;*.jpg;*.jpeg"
         };
 
         if (dlg.ShowDialog(this) != DialogResult.OK)
@@ -361,8 +380,8 @@ internal sealed class SprEditorPanel : UserControl
             if (supplied.Width != expected.Width || supplied.Height != expected.Height)
             {
                 MessageBox.Show(this,
-                    $"프레임 크기가 다릅니다.\n원본: {expected.Width}×{expected.Height}\n수정: {supplied.Width}×{supplied.Height}",
-                    "PNG 적용 중지",
+                    $"影格尺寸不一致。\n原始: {expected.Width}×{expected.Height}\n修改: {supplied.Width}×{supplied.Height}",
+                    "已停止套用 PNG",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
                 return;
@@ -403,7 +422,7 @@ internal sealed class SprEditorPanel : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.ToString(), "현재 프레임 PNG 적용 실패",
+            MessageBox.Show(this, ex.ToString(), "套用目前影格 PNG 失敗",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
@@ -415,7 +434,7 @@ internal sealed class SprEditorPanel : UserControl
 
         using var dlg = new FolderBrowserDialog
         {
-            Description = $"PNG {originalFormat.FrameCount}장을 포함한 폴더를 선택하세요."
+            Description = $"請選擇包含 {originalFormat.FrameCount} 張 PNG 的資料夾。"
         };
 
         if (dlg.ShowDialog(this) != DialogResult.OK)
@@ -431,8 +450,8 @@ internal sealed class SprEditorPanel : UserControl
             if (files.Count != originalFormat.FrameCount)
             {
                 MessageBox.Show(this,
-                    $"PNG 수가 원본 SPR 프레임 수와 다릅니다.\n원본: {originalFormat.FrameCount}프레임\nPNG: {files.Count}장",
-                    "PNG 폴더 적용 중지",
+                    $"PNG 數量與原始 SPR 影格數不一致。\n原始 SPR: {originalFormat.FrameCount} 影格\nPNG: {files.Count} 張",
+                    "已停止套用 PNG 資料夾",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
                 return;
@@ -446,8 +465,8 @@ internal sealed class SprEditorPanel : UserControl
                 if (expected.Width != supplied.Width || expected.Height != supplied.Height)
                 {
                     MessageBox.Show(this,
-                        $"frame {i} 크기가 다릅니다.\n원본: {expected.Width}×{expected.Height}\nPNG: {supplied.Width}×{supplied.Height}\n파일: {files[i]}",
-                        "PNG 폴더 적용 중지",
+                        $"frame {i} 尺寸不一致。\n原始: {expected.Width}×{expected.Height}\nPNG: {supplied.Width}×{supplied.Height}\n檔案: {files[i]}",
+                        "已停止套用 PNG 資料夾",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Warning);
                     return;
@@ -455,9 +474,9 @@ internal sealed class SprEditorPanel : UserControl
             }
 
             var answer = MessageBox.Show(this,
-                "PNG 전체 프레임으로 SPR을 다시 생성합니다.\n" +
-                "원본의 Palette/RGB555 방식과 FrameType은 유지합니다.\n진행할까요?",
-                "SPR 재생성",
+                "將使用資料夾內所有 PNG 影格重新產生 SPR。\n" +
+                "會保留原始的 Palette/RGB555 格式與 FrameType。\n確定要繼續嗎？",
+                "重新產生 SPR",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question);
 
@@ -472,7 +491,7 @@ internal sealed class SprEditorPanel : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.ToString(), "PNG 폴더 SPR 재생성 실패",
+            MessageBox.Show(this, ex.ToString(), "PNG 資料夾重新產生 SPR 失敗",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
@@ -484,8 +503,8 @@ internal sealed class SprEditorPanel : UserControl
 
         using var dlg = new OpenFileDialog
         {
-            Title = "수정된 SPR 선택",
-            Filter = "SPR 파일 (*.spr)|*.spr|모든 파일|*.*"
+            Title = "選擇修改後的 SPR",
+            Filter = "SPR 檔案 (*.spr)|*.spr|所有檔案|*.*"
         };
 
         if (dlg.ShowDialog(this) != DialogResult.OK)
@@ -500,8 +519,8 @@ internal sealed class SprEditorPanel : UserControl
             if (info.FrameCount != originalFormat.FrameCount)
             {
                 MessageBox.Show(this,
-                    $"프레임 수가 다릅니다.\n원본: {originalFormat.FrameCount}\n수정 SPR: {info.FrameCount}",
-                    "수정 SPR 적용 중지",
+                    $"影格數量不一致。\n原始 SPR: {originalFormat.FrameCount}\n修改 SPR: {info.FrameCount}",
+                    "已停止套用修改 SPR",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
                 return;
@@ -513,7 +532,7 @@ internal sealed class SprEditorPanel : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.ToString(), "수정 SPR 읽기 실패",
+            MessageBox.Show(this, ex.ToString(), "讀取修改後的 SPR 失敗",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
@@ -538,11 +557,11 @@ internal sealed class SprEditorPanel : UserControl
             UpdateInfoLabels();
             _ = RenderAsync();
 
-            modifiedInfo.Text += $"\r\n전체 색상 테스트: {ColorTranslator.ToHtml(dlg.Color)}";
+            modifiedInfo.Text += $"\r\n整體色彩測試: {ColorTranslator.ToHtml(dlg.Color)}";
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.ToString(), "SPR 색상 테스트 실패",
+            MessageBox.Show(this, ex.ToString(), "SPR 色彩測試失敗",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
@@ -563,8 +582,8 @@ internal sealed class SprEditorPanel : UserControl
             return;
 
         var answer = MessageBox.Show(this,
-            $"현재 수정 SPR을 원본에 저장합니다.\n\n{displayName}\n\n저장 전에 원본 백업을 생성합니다.",
-            "현재 수정 SPR 원본에 저장",
+            $"將目前修改的 SPR 存回原始檔案。\n\n{displayName}\n\n儲存前會自動建立原始檔備份。",
+            "儲存修改後的 SPR 至原始檔",
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Question);
 
@@ -585,14 +604,14 @@ internal sealed class SprEditorPanel : UserControl
             await RenderAsync();
 
             MessageBox.Show(this,
-                "현재 수정 SPR을 원본에 저장했습니다.",
-                "SPR 저장 완료",
+                "已將修改後的 SPR 存回原始檔案。",
+                "SPR 儲存完成",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.ToString(), "SPR 원본 저장 실패",
+            MessageBox.Show(this, ex.ToString(), "SPR 原始檔儲存失敗",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
@@ -647,7 +666,7 @@ internal static class SprBinaryColorEditor
     public static byte[] TintAll(byte[] source, Color tint, float blend)
     {
         if (source == null || source.Length == 0)
-            throw new InvalidDataException("SPR 데이터가 비어 있습니다.");
+            throw new InvalidDataException("SPR 資料為空。");
 
         byte[] data = (byte[])source.Clone();
         int p = 0;
@@ -656,13 +675,13 @@ internal static class SprBinaryColorEditor
         if (first == 255)
         {
             if (p >= data.Length)
-                throw new InvalidDataException("SPR palette header가 잘못되었습니다.");
+                throw new InvalidDataException("SPR 調色盤標頭 (palette header) 無效。");
 
             int storedCount = data[p++];
             int paletteCount = storedCount == 0 ? 256 : storedCount;
 
             if (p + paletteCount * 2 > data.Length)
-                throw new InvalidDataException("SPR palette 범위가 잘못되었습니다.");
+                throw new InvalidDataException("SPR 調色盤 (palette) 範圍無效。");
 
             for (int i = 0; i < paletteCount; i++)
             {
@@ -678,34 +697,34 @@ internal static class SprBinaryColorEditor
 
         int frameCount = first;
         if (frameCount <= 0 || frameCount > 254)
-            throw new InvalidDataException("SPR 프레임 수가 잘못되었습니다.");
+            throw new InvalidDataException("SPR 影格數量無效。");
 
         for (int i = 0; i < frameCount; i++)
         {
             if (p + 14 > data.Length)
-                throw new InvalidDataException("SPR frame header가 잘렸습니다.");
+                throw new InvalidDataException("SPR 影格標頭 (frame header) 已截斷。");
 
             int blockCount = BitConverter.ToUInt16(data, p + 12);
             p += 14;
 
             int defsSize = checked(blockCount * 5);
             if (p + defsSize > data.Length)
-                throw new InvalidDataException("SPR frame block 정의가 잘렸습니다.");
+                throw new InvalidDataException("SPR 影格區塊定義 (frame block) 已截斷。");
 
             p += defsSize;
         }
 
         if (p + 4 > data.Length)
-            throw new InvalidDataException("SPR block table이 없습니다.");
+            throw new InvalidDataException("缺少 SPR 區塊表 (block table)。");
 
         int blockCountTotal = BitConverter.ToInt32(data, p);
         p += 4;
 
         if (blockCountTotal < 0 || blockCountTotal > 1_000_000)
-            throw new InvalidDataException("SPR block table 크기가 잘못되었습니다.");
+            throw new InvalidDataException("SPR 區塊表 (block table) 大小無效。");
 
         if (p + blockCountTotal * 4L + 4 > data.Length)
-            throw new InvalidDataException("SPR block offset table이 잘렸습니다.");
+            throw new InvalidDataException("SPR 區塊偏移表 (block offset table) 已截斷。");
 
         int[] offsets = new int[blockCountTotal];
         for (int i = 0; i < blockCountTotal; i++)

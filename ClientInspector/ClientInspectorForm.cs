@@ -3,21 +3,22 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.IO.Compression;
+using System.Text.RegularExpressions;
 
 namespace LineageSpriteStudio;
 
 internal sealed class ClientInspectorForm : Form
 {
     private readonly TextBox txtRoot = new() { ReadOnly = true, Dock = DockStyle.Fill };
-    private readonly Button btnBrowse = new() { Text = "클라 폴더 선택", AutoSize = true };
-    private readonly Button btnScan = new() { Text = "전체 검사", AutoSize = true };
-    private readonly Button btnDbBackup = new() { Text = "나비캣 PSC 선택", AutoSize = true };
-    private readonly Button btnServerPack = new() { Text = "서버팩 폴더 선택", AutoSize = true };
-    private readonly TextBox txtSearch = new() { Width = 260, PlaceholderText = "통합 검색 (예: 3000209 / autohunt / 61-)" };
-    private readonly Button btnGlobalSearch = new() { Text = "통합 검색", AutoSize = true };
+    private readonly Button btnBrowse = new() { Text = "選擇客戶端資料夾", AutoSize = true };
+    private readonly Button btnScan = new() { Text = "全部檢查", AutoSize = true };
+    private readonly Button btnDbBackup = new() { Text = "選擇 Navicat PSC", AutoSize = true };
+    private readonly Button btnServerPack = new() { Text = "選擇伺服器包資料夾", AutoSize = true };
+    private readonly TextBox txtSearch = new() { Width = 260, PlaceholderText = "整合搜尋 (例: 3000209 / autohunt / 61-)" };
+    private readonly Button btnGlobalSearch = new() { Text = "整合搜尋", AutoSize = true };
     private readonly ComboBox cboType = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 120 };
-    private readonly Button btnSave = new() { Text = "선택 추출", AutoSize = true };
-    private readonly Button btnOpenExtract = new() { Text = "추출 폴더 열기", AutoSize = true };
+    private readonly Button btnSave = new() { Text = "匯出選取項目", AutoSize = true };
+    private readonly Button btnOpenExtract = new() { Text = "開啟匯出資料夾", AutoSize = true };
     private readonly Button btnHash = new() { Text = "SHA-256", AutoSize = true };
     private readonly Label lblCount = new() { AutoSize = true, Padding = new Padding(8, 7, 0, 0) };
 
@@ -38,9 +39,9 @@ internal sealed class ClientInspectorForm : Form
         AllowUserToOrderColumns = true,
         AutoGenerateColumns = true,
         SelectionMode = DataGridViewSelectionMode.FullRowSelect,
-        MultiSelect = false,
+        MultiSelect = true,
         RowHeadersVisible = false,
-        AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.DisplayedCells
+        AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None
     };
 
     private readonly Label lblInfo = new()
@@ -102,13 +103,13 @@ internal sealed class ClientInspectorForm : Form
         Padding = new Padding(8, 7, 8, 5),
         AutoScroll = true
     };
-    private readonly Button btnLoadModifiedImage = new() { Text = "수정 이미지 불러오기", AutoSize = true };
-    private readonly Button btnColorTest = new() { Text = "원본 색상 변경 테스트", AutoSize = true };
-    private readonly Button btnResetModifiedImage = new() { Text = "수정본 초기화", AutoSize = true };
-    private readonly Button btnApplyModifiedImage = new() { Text = "현재 수정본 원본에 저장", AutoSize = true };
+    private readonly Button btnLoadModifiedImage = new() { Text = "載入修改圖片", AutoSize = true };
+    private readonly Button btnColorTest = new() { Text = "原始色彩變更測試", AutoSize = true };
+    private readonly Button btnResetModifiedImage = new() { Text = "重設修改版", AutoSize = true };
+    private readonly Button btnApplyModifiedImage = new() { Text = "將目前修改版存回原始檔", AutoSize = true };
     private readonly Label lblColorTestGuide = new()
     {
-        Text = "※ 왼쪽 원본 유지 / 오른쪽 수정본에만 색상 적용",
+        Text = "※ 左側保留原圖 / 僅右側修改版套用色彩",
         AutoSize = true,
         Margin = new Padding(12, 7, 0, 0)
     };
@@ -141,17 +142,47 @@ internal sealed class ClientInspectorForm : Form
 
     private readonly Panel sprBar = new() { Dock = DockStyle.Bottom, Height = 42, Visible = false };
     private readonly NumericUpDown numSprFrame = new() { Minimum = 0, Maximum = 0, Width = 88, Left = 70, Top = 8 };
-    private readonly Button btnSprAuto = new() { Text = "자동 ▶", Width = 72, Height = 26, Left = 166, Top = 6 };
+    private readonly Button btnSprAuto = new() { Text = "自動 ▶", Width = 72, Height = 26, Left = 166, Top = 6 };
     private readonly Label lblSpr = new() { AutoSize = true, Left = 248, Top = 11 };
     private readonly System.Windows.Forms.Timer sprAutoTimer = new() { Interval = 120 };
     private byte[]? currentSprDecoded;
     private bool sprRenderBusy;
 
-    private readonly ToolStripStatusLabel status = new() { Text = "준비" };
-    private readonly ToolStripStatusLabel statusClient = new() { Text = "클라: 대기" };
-    private readonly ToolStripStatusLabel statusServer = new() { Text = "서버: 대기" };
-    private readonly ToolStripStatusLabel statusDb = new() { Text = "DB: 대기" };
+    private readonly ToolStripStatusLabel status = new() { Text = "就緒" };
+    private readonly ToolStripStatusLabel statusClient = new() { Text = "客戶端: 待命" };
+    private readonly ToolStripStatusLabel statusServer = new() { Text = "伺服器: 待命" };
+    private readonly ToolStripStatusLabel statusDb = new() { Text = "DB: 待命" };
     private readonly ToolStripProgressBar progress = new() { Minimum = 0, Maximum = 100, Width = 180 };
+
+    private readonly TextBox txtQuickFilter = new() { Width = 210, PlaceholderText = "即時篩選檔名 / 路徑 / 編號" };
+    private readonly ComboBox cboContainer = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 155 };
+    private readonly Button btnClearQuickFilter = new() { Text = "清除", AutoSize = true };
+    private readonly Button btnPrevPage = new() { Text = "◀ 上一頁", AutoSize = true };
+    private readonly NumericUpDown numPage = new() { Minimum = 1, Maximum = 1, Width = 68, TextAlign = HorizontalAlignment.Center };
+    private readonly Label lblTotalPages = new() { Text = "/ 1 頁", AutoSize = true, Margin = new Padding(4, 6, 8, 0) };
+    private readonly Button btnNextPage = new() { Text = "下一頁 ▶", AutoSize = true };
+    private readonly ComboBox cboPageSize = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 78 };
+    private readonly Label lblPageInfo = new() { Text = "第 0-0 筆", AutoSize = true, Margin = new Padding(10, 6, 0, 0) };
+    private readonly System.Windows.Forms.Timer quickFilterTimer = new() { Interval = 180 };
+    private int currentPage = 1;
+    private int totalPages = 1;
+    private bool updatingPageControls;
+    private bool updatingContainerList;
+
+    private readonly TextBox txtGroupFilter = new() { Dock = DockStyle.Top, PlaceholderText = "篩選編號 (例: 51)" };
+    private readonly ListBox lstGroups = new() { Dock = DockStyle.Fill, IntegralHeight = false };
+    private readonly List<GroupEntry> currentGroups = new();
+    private List<ViewRow> groupBaseRows = new();
+    private string selectedGroupKey = "*";
+    private bool updatingGroupList;
+
+    private static readonly Regex SprGroupRegex =
+        new(@"^(?<prefix>\d+)-\d+", RegexOptions.Compiled);
+
+    private sealed record GroupEntry(string Key, string Label, int Count)
+    {
+        public override string ToString() => Label;
+    }
 
     private readonly List<ViewRow> allRows = new();
     private List<ViewRow> currentRows = new();
@@ -182,14 +213,14 @@ internal sealed class ClientInspectorForm : Form
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
-        Text = "Lineage Client Inspector V3.4 - SPR 최소변경 저장";
+        Text = "Lineage Client Inspector V3.4 - SPR 最小變更儲存";
         Width = 1560;
         Height = 920;
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(1180, 720);
-        Font = new Font("Malgun Gothic", 9F);
+        Font = new Font("Microsoft JhengHei UI", 9F);
 
-        cboType.Items.AddRange(new object[] { "전체", "서버팩", "이미지", "HTML/텍스트", "SPR", "DB백업", "기타" });
+        cboType.Items.AddRange(new object[] { "全部", "伺服器包", "圖片", "HTML/文字", "SPR", "DB備份", "其他" });
         cboType.SelectedIndex = 0;
 
         var top = new TableLayoutPanel
@@ -218,10 +249,77 @@ internal sealed class ClientInspectorForm : Form
         {
             Dock = DockStyle.Fill,
             Orientation = Orientation.Vertical,
-            SplitterDistance = 780
+            SplitterDistance = 900
         };
 
-        split.Panel1.Controls.Add(grid);
+        cboContainer.Items.Add("全部容器");
+        cboContainer.SelectedIndex = 0;
+        cboPageSize.Items.AddRange(new object[] { "200", "500", "1000", "2000", "全部" });
+        cboPageSize.SelectedIndex = 1;
+
+        var quickFilterBar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = 36,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            Padding = new Padding(4, 4, 4, 2),
+            AutoScroll = true
+        };
+        quickFilterBar.Controls.Add(new Label { Text = "即時篩選:", AutoSize = true, Margin = new Padding(2, 6, 2, 0) });
+        quickFilterBar.Controls.Add(txtQuickFilter);
+        quickFilterBar.Controls.Add(new Label { Text = "IDX/PAK:", AutoSize = true, Margin = new Padding(8, 6, 2, 0) });
+        quickFilterBar.Controls.Add(cboContainer);
+        quickFilterBar.Controls.Add(btnClearQuickFilter);
+
+        var pageBar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 36,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            Padding = new Padding(4, 4, 4, 2),
+            AutoScroll = true
+        };
+        pageBar.Controls.Add(btnPrevPage);
+        pageBar.Controls.Add(numPage);
+        pageBar.Controls.Add(lblTotalPages);
+        pageBar.Controls.Add(btnNextPage);
+        pageBar.Controls.Add(new Label { Text = "每頁:", AutoSize = true, Margin = new Padding(10, 6, 2, 0) });
+        pageBar.Controls.Add(cboPageSize);
+        pageBar.Controls.Add(lblPageInfo);
+
+        var leftPanel = new Panel { Dock = DockStyle.Fill };
+        leftPanel.Controls.Add(grid);
+        leftPanel.Controls.Add(pageBar);
+        leftPanel.Controls.Add(quickFilterBar);
+        grid.BringToFront();
+        var groupHeader = new Label
+        {
+            Text = "編號群組",
+            Dock = DockStyle.Top,
+            Height = 24,
+            Padding = new Padding(4, 4, 0, 0),
+            Font = new Font(Font, FontStyle.Bold)
+        };
+
+        var groupPanel = new Panel { Dock = DockStyle.Fill };
+        groupPanel.Controls.Add(lstGroups);
+        groupPanel.Controls.Add(txtGroupFilter);
+        groupPanel.Controls.Add(groupHeader);
+        lstGroups.BringToFront();
+
+        var leftSplit = new SplitContainer
+        {
+            Dock = DockStyle.Fill,
+            Orientation = Orientation.Vertical,
+            SplitterDistance = 165,
+            FixedPanel = FixedPanel.Panel1
+        };
+        leftSplit.Panel1.Controls.Add(groupPanel);
+        leftSplit.Panel2.Controls.Add(leftPanel);
+
+        split.Panel1.Controls.Add(leftSplit);
 
         var originalImagePanel = new Panel { Dock = DockStyle.Fill };
         originalImagePanel.Controls.Add(imagePreview);
@@ -256,7 +354,7 @@ internal sealed class ClientInspectorForm : Form
         previewHost.Controls.Add(sprPreview);
         previewHost.Controls.Add(hexPreview);
 
-        sprBar.Controls.Add(new Label { Text = "프레임", AutoSize = true, Left = 12, Top = 11 });
+        sprBar.Controls.Add(new Label { Text = "影格", AutoSize = true, Left = 12, Top = 11 });
         sprBar.Controls.Add(numSprFrame);
         sprBar.Controls.Add(btnSprAuto);
         sprBar.Controls.Add(lblSpr);
@@ -282,19 +380,19 @@ internal sealed class ClientInspectorForm : Form
         Controls.Add(top);
         Controls.Add(statusStrip);
 
-        var copyNameItem = new ToolStripMenuItem("이름 복사");
+        var copyNameItem = new ToolStripMenuItem("複製名稱");
         copyNameItem.Click += (_, _) => CopyContextFileName();
 
-        var editOriginalItem = new ToolStripMenuItem("원본 파일 수정");
+        var editOriginalItem = new ToolStripMenuItem("修改原始檔案");
         editOriginalItem.Click += async (_, _) => await BeginEditOriginalAsync();
 
-        var restoreOriginalItem = new ToolStripMenuItem("원본 복원 (.bak)");
+        var restoreOriginalItem = new ToolStripMenuItem("還原原始檔 (.bak)");
         restoreOriginalItem.Click += async (_, _) => await RestoreOriginalAsync();
 
-        var compileJavaItem = new ToolStripMenuItem("이 Java 파일 컴파일");
+        var compileJavaItem = new ToolStripMenuItem("編譯此 Java 檔案");
         compileJavaItem.Click += async (_, _) => await CompileSelectedJavaAsync();
 
-        var compileServerItem = new ToolStripMenuItem("서버 전체 컴파일 + JAR 생성");
+        var compileServerItem = new ToolStripMenuItem("編譯整個伺服器 + 產生 JAR");
         compileServerItem.Click += async (_, _) => await CompileWholeServerAsync();
 
         filePathMenu.Items.Add(copyNameItem);
@@ -328,7 +426,78 @@ internal sealed class ClientInspectorForm : Form
                 await GlobalSearchAsync();
             }
         };
-        cboType.SelectedIndexChanged += (_, _) => ApplyFilter();
+        cboType.SelectedIndexChanged += (_, _) =>
+        {
+            currentPage = 1;
+            ApplyFilter();
+        };
+        txtQuickFilter.TextChanged += (_, _) =>
+        {
+            quickFilterTimer.Stop();
+            quickFilterTimer.Start();
+        };
+        quickFilterTimer.Tick += (_, _) =>
+        {
+            quickFilterTimer.Stop();
+            currentPage = 1;
+            ApplyFilter();
+        };
+        cboContainer.SelectedIndexChanged += (_, _) =>
+        {
+            if (updatingContainerList) return;
+            currentPage = 1;
+            ApplyFilter();
+        };
+        btnClearQuickFilter.Click += (_, _) =>
+        {
+            quickFilterTimer.Stop();
+            txtQuickFilter.Text = "";
+            txtGroupFilter.Text = "";
+            selectedGroupKey = "*";
+            updatingContainerList = true;
+            if (cboContainer.Items.Count > 0) cboContainer.SelectedIndex = 0;
+            updatingContainerList = false;
+            currentPage = 1;
+            ApplyFilter();
+        };
+        lstGroups.SelectedIndexChanged += (_, _) =>
+        {
+            if (updatingGroupList) return;
+            if (lstGroups.SelectedItem is GroupEntry entry)
+            {
+                selectedGroupKey = entry.Key;
+                currentPage = 1;
+                ApplySelectedGroup();
+            }
+        };
+        txtGroupFilter.TextChanged += (_, _) => RefreshGroupListBox();
+        btnPrevPage.Click += (_, _) =>
+        {
+            if (currentPage > 1)
+            {
+                currentPage--;
+                BindCurrentPage();
+            }
+        };
+        btnNextPage.Click += (_, _) =>
+        {
+            if (currentPage < totalPages)
+            {
+                currentPage++;
+                BindCurrentPage();
+            }
+        };
+        numPage.ValueChanged += (_, _) =>
+        {
+            if (updatingPageControls) return;
+            currentPage = (int)numPage.Value;
+            BindCurrentPage();
+        };
+        cboPageSize.SelectedIndexChanged += (_, _) =>
+        {
+            currentPage = 1;
+            BindCurrentPage();
+        };
         grid.SelectionChanged += async (_, _) => await PreviewSelectedAsync();
         numSprFrame.ValueChanged += async (_, _) => await RenderSprFrameAsync();
         btnSprAuto.Click += (_, _) => ToggleSprAuto();
@@ -340,6 +509,7 @@ internal sealed class ClientInspectorForm : Form
         btnResetModifiedImage.Click += (_, _) => ResetModifiedImage();
         btnApplyModifiedImage.Click += async (_, _) => await ApplyModifiedImageAsync();
         sprEditor.SaveBackAsync = SaveModifiedSprBackAsync;
+        sprEditor.ExportAllFramesOverrideAsync = ExportSelectedSprFramesAsync;
         btnHash.Click += async (_, _) => await HashSelectedAsync();
 
         grid.DataBindingComplete += (_, _) =>
@@ -347,15 +517,35 @@ internal sealed class ClientInspectorForm : Form
             if (grid.Columns[nameof(ViewRow.SourceKey)] != null)
                 grid.Columns[nameof(ViewRow.SourceKey)]!.Visible = false;
 
+            if (grid.Columns[nameof(ViewRow.Source)] != null)
+                grid.Columns[nameof(ViewRow.Source)]!.Width = 85;
+
+            if (grid.Columns[nameof(ViewRow.Type)] != null)
+                grid.Columns[nameof(ViewRow.Type)]!.Width = 90;
+
             if (grid.Columns[nameof(ViewRow.Path)] != null)
             {
-                grid.Columns[nameof(ViewRow.Path)]!.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
-                grid.Columns[nameof(ViewRow.Path)]!.MinimumWidth = 280;
+                grid.Columns[nameof(ViewRow.Path)]!.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+                grid.Columns[nameof(ViewRow.Path)]!.Width = 360;
+                grid.Columns[nameof(ViewRow.Path)]!.MinimumWidth = 240;
             }
+
+            if (grid.Columns[nameof(ViewRow.Container)] != null)
+                grid.Columns[nameof(ViewRow.Container)]!.Width = 180;
+
+            if (grid.Columns[nameof(ViewRow.Extension)] != null)
+                grid.Columns[nameof(ViewRow.Extension)]!.Width = 75;
+
+            if (grid.Columns[nameof(ViewRow.SizeBytes)] != null)
+                grid.Columns[nameof(ViewRow.SizeBytes)]!.Width = 95;
+
+            if (grid.Columns[nameof(ViewRow.Match)] != null)
+                grid.Columns[nameof(ViewRow.Match)]!.Width = 120;
         };
 
         FormClosed += (_, _) =>
         {
+            quickFilterTimer.Stop();
             sprAutoTimer.Stop();
             foreach (var scanner in scanners.Values) scanner.Dispose();
             imagePreview.Image?.Dispose();
@@ -399,7 +589,7 @@ internal sealed class ClientInspectorForm : Form
             return;
 
         Clipboard.SetText(name);
-        status.Text = $"이름 복사 완료: {name}";
+        status.Text = $"已複製名稱: {name}";
     }
 
     private bool CanRestoreOriginal(ViewRow row)
@@ -423,14 +613,14 @@ internal sealed class ClientInspectorForm : Form
         string backup = path + ".bak";
         if (!File.Exists(backup))
         {
-            MessageBox.Show(this, "복원할 .bak 백업 파일이 없습니다.",
-                "원본 복원", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, "找不到可還原的 .bak 備份檔。",
+                "還原原始檔", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
         var answer = MessageBox.Show(this,
-            $"백업 파일로 원본을 복원합니다.\n\n원본: {path}\n백업: {backup}\n\n현재 파일은 .before_restore 로 한 번 더 보관합니다.",
-            "원본 복원 확인",
+            $"將使用備份檔還原原始檔案。\n\n原始檔: {path}\n備份檔: {backup}\n\n目前的檔案會另存一份為 .before_restore。",
+            "確認還原原始檔",
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Question);
 
@@ -462,11 +652,11 @@ internal sealed class ClientInspectorForm : Form
                 await PreviewSelectedAsync();
 
             grid.Refresh();
-            status.Text = $"원본 복원 완료: {path} | 복원 전 파일: {beforeRestore}";
+            status.Text = $"原始檔還原完成: {path} | 還原前檔案: {beforeRestore}";
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "원본 복원 실패",
+            MessageBox.Show(this, ex.Message, "還原原始檔失敗",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
@@ -602,12 +792,12 @@ internal sealed class ClientInspectorForm : Form
             Directory.CreateDirectory(tempDir);
 
             ShowBuildOutput(
-                $"[단일 Java 컴파일]\r\n파일: {javaFile}\r\n\r\nJDK 확인 중...\r\n");
+                $"[單一 Java 編譯]\r\n檔案: {javaFile}\r\n\r\n正在檢查 JDK...\r\n");
 
             string? javac = FindJavaTool("javac.exe");
             if (javac == null)
                 throw new InvalidOperationException(
-                    "javac.exe를 찾을 수 없습니다. JDK 8을 설치하고 JAVA_HOME 또는 PATH를 설정하세요.");
+                    "找不到 javac.exe。請安裝 JDK 8 並設定 JAVA_HOME 或 PATH。");
 
             string classPath = BuildServerClassPath(root, includeBin: true);
 
@@ -623,19 +813,19 @@ internal sealed class ClientInspectorForm : Form
                 javaFile
             };
 
-            SetBusy(true, "Java 단일 파일 컴파일 중...");
+            SetBusy(true, "正在編譯單一 Java 檔案...");
             var result = await RunProcessAsync(javac, args, root, AppendBuildOutput);
 
             if (result.ExitCode != 0)
             {
-                AppendBuildOutput($"\r\n[실패] javac 종료코드 {result.ExitCode}\r\n");
-                status.Text = "Java 컴파일 실패 - 원본/class 변경 없음";
+                AppendBuildOutput($"\r\n[失敗] javac 結束代碼 {result.ExitCode}\r\n");
+                status.Text = "Java 編譯失敗 - 未變更原始檔與 class";
                 return;
             }
 
             var classFiles = Directory.EnumerateFiles(tempDir, "*.class", SearchOption.AllDirectories).ToList();
             if (classFiles.Count == 0)
-                throw new InvalidOperationException("컴파일은 성공했지만 생성된 .class 파일을 찾지 못했습니다.");
+                throw new InvalidOperationException("編譯成功，但找不到產生的 .class 檔案。");
 
             int copied = 0;
             foreach (string compiled in classFiles)
@@ -653,18 +843,18 @@ internal sealed class ClientInspectorForm : Form
 
                 File.Copy(compiled, target, overwrite: true);
                 copied++;
-                AppendBuildOutput($"적용: bin\\{rel}\r\n");
+                AppendBuildOutput($"套用: bin\\{rel}\r\n");
             }
 
-            AppendBuildOutput($"\r\n[성공] {copied}개 class 적용 완료\r\n");
-            status.Text = $"Java 컴파일 성공: {Path.GetFileName(javaFile)} → {copied}개 class";
+            AppendBuildOutput($"\r\n[成功] 已套用 {copied} 個 class 檔案\r\n");
+            status.Text = $"Java 編譯成功: {Path.GetFileName(javaFile)} → {copied} 個 class";
         }
         catch (Exception ex)
         {
-            AppendBuildOutput($"\r\n[오류] {ex}\r\n");
-            MessageBox.Show(this, ex.Message, "Java 컴파일 오류",
+            AppendBuildOutput($"\r\n[錯誤] {ex}\r\n");
+            MessageBox.Show(this, ex.Message, "Java 編譯錯誤",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
-            status.Text = "Java 컴파일 실패";
+            status.Text = "Java 編譯失敗";
         }
         finally
         {
@@ -692,9 +882,9 @@ internal sealed class ClientInspectorForm : Form
         string manifest = Path.Combine(srcDir, "META-INF", "MANIFEST.MF");
 
         var answer = MessageBox.Show(this,
-            "서버 전체 Java 소스를 컴파일하고 l1jserver.jar를 새로 만듭니다.\n\n" +
-            "컴파일/새 JAR 생성이 모두 성공한 뒤에만 기존 JAR를 교체합니다.\n진행할까요?",
-            "서버 전체 컴파일",
+            "將編譯伺服器全部 Java 原始碼並重新產生 l1jserver.jar。\n\n" +
+            "只有在編譯與新 JAR 產生都成功後，才會取代現有的 JAR。\n確定要繼續嗎？",
+            "編譯整個伺服器",
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Question);
 
@@ -715,17 +905,17 @@ internal sealed class ClientInspectorForm : Form
 
             if (javac == null || jarTool == null)
                 throw new InvalidOperationException(
-                    "JDK의 javac.exe / jar.exe를 찾을 수 없습니다. JDK 8을 설치하고 JAVA_HOME 또는 PATH를 설정하세요.");
+                    "找不到 JDK 的 javac.exe / jar.exe。請安裝 JDK 8 並設定 JAVA_HOME 或 PATH。");
 
             var javaFiles = Directory.EnumerateFiles(srcDir, "*.java", SearchOption.AllDirectories)
                 .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
             if (javaFiles.Count == 0)
-                throw new InvalidOperationException("src 폴더에서 Java 소스를 찾지 못했습니다.");
+                throw new InvalidOperationException("在 src 資料夾中找不到 Java 原始碼。");
 
             ShowBuildOutput(
-                $"[서버 전체 컴파일]\r\n서버팩: {root}\r\nJava 소스: {javaFiles.Count:N0}개\r\n\r\n");
+                $"[編譯整個伺服器]\r\n伺服器包: {root}\r\nJava 原始碼: {javaFiles.Count:N0} 個\r\n\r\n");
 
             string argFile = Path.Combine(tempDir, "sources.txt");
             await File.WriteAllLinesAsync(
@@ -745,20 +935,20 @@ internal sealed class ClientInspectorForm : Form
                 "@" + argFile
             };
 
-            SetBusy(true, "서버 전체 Java 컴파일 중...");
+            SetBusy(true, "正在編譯伺服器全部 Java 檔案...");
             var compileResult = await RunProcessAsync(javac, javacArgs, root, AppendBuildOutput);
 
             if (compileResult.ExitCode != 0)
             {
-                AppendBuildOutput($"\r\n[컴파일 실패] 종료코드 {compileResult.ExitCode}\r\n기존 JAR는 변경하지 않았습니다.\r\n");
-                status.Text = "서버 전체 컴파일 실패 - 기존 JAR 유지";
+                AppendBuildOutput($"\r\n[編譯失敗] 結束代碼 {compileResult.ExitCode}\r\n未變更現有 JAR。\r\n");
+                status.Text = "伺服器編譯失敗 - 保留現有 JAR";
                 return;
             }
 
             if (!File.Exists(manifest))
-                throw new FileNotFoundException("MANIFEST.MF를 찾을 수 없습니다.", manifest);
+                throw new FileNotFoundException("找不到 MANIFEST.MF。", manifest);
 
-            AppendBuildOutput("\r\nJava 컴파일 성공. JAR 생성 중...\r\n");
+            AppendBuildOutput("\r\nJava 編譯成功，正在產生 JAR...\r\n");
 
             var jarArgs = new List<string>
             {
@@ -774,8 +964,8 @@ internal sealed class ClientInspectorForm : Form
 
             if (jarResult.ExitCode != 0 || !File.Exists(tempJar))
             {
-                AppendBuildOutput($"\r\n[JAR 생성 실패] 종료코드 {jarResult.ExitCode}\r\n기존 JAR는 변경하지 않았습니다.\r\n");
-                status.Text = "JAR 생성 실패 - 기존 JAR 유지";
+                AppendBuildOutput($"\r\n[JAR 產生失敗] 結束代碼 {jarResult.ExitCode}\r\n未變更現有 JAR。\r\n");
+                status.Text = "JAR 產生失敗 - 保留現有 JAR";
                 return;
             }
 
@@ -787,18 +977,18 @@ internal sealed class ClientInspectorForm : Form
             File.Copy(tempJar, finalJar, overwrite: true);
 
             AppendBuildOutput(
-                $"\r\n[성공] l1jserver.jar 생성 완료\r\n" +
+                $"\r\n[成功] l1jserver.jar 產生完成\r\n" +
                 $"JAR: {finalJar}\r\n" +
-                (File.Exists(backup) ? $"기존 JAR 백업: {backup}\r\n" : ""));
+                (File.Exists(backup) ? $"原有 JAR 備份: {backup}\r\n" : ""));
 
-            status.Text = $"서버 전체 컴파일 성공: Java {javaFiles.Count:N0}개 → l1jserver.jar";
+            status.Text = $"伺服器編譯成功: Java {javaFiles.Count:N0} 個 → l1jserver.jar";
         }
         catch (Exception ex)
         {
-            AppendBuildOutput($"\r\n[오류] {ex}\r\n");
-            MessageBox.Show(this, ex.Message, "서버 전체 컴파일 오류",
+            AppendBuildOutput($"\r\n[錯誤] {ex}\r\n");
+            MessageBox.Show(this, ex.Message, "伺服器編譯錯誤",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
-            status.Text = "서버 전체 컴파일 실패";
+            status.Text = "伺服器編譯失敗";
         }
         finally
         {
@@ -907,7 +1097,7 @@ internal sealed class ClientInspectorForm : Form
         };
 
         if (!process.Start())
-            throw new InvalidOperationException("프로세스를 시작할 수 없습니다: " + fileName);
+            throw new InvalidOperationException("無法啟動處理程序: " + fileName);
 
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
@@ -926,7 +1116,7 @@ internal sealed class ClientInspectorForm : Form
         textPreview.Text = initial;
         textPreview.Visible = true;
         textPreview.BringToFront();
-        lblInfo.Text = "컴파일 로그";
+        lblInfo.Text = "編譯紀錄";
         Application.DoEvents();
     }
 
@@ -965,8 +1155,8 @@ internal sealed class ClientInspectorForm : Form
         if (contextMenuRow == null || !CanEditOriginal(contextMenuRow))
         {
             MessageBox.Show(this,
-                "이 항목은 원본 직접 수정 대상이 아닙니다.\n실제 텍스트 파일과 서버팩 폴더의 텍스트 파일만 직접 수정할 수 있습니다.",
-                "원본 파일 수정", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                "此項目不支援直接編輯原始檔。\n僅可直接編輯本機實體文字檔與伺服器包資料夾中的文字檔。",
+                "編輯原始檔", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -1000,12 +1190,12 @@ internal sealed class ClientInspectorForm : Form
 
             grid.Enabled = false;
             lblInfo.Text =
-                $"원본 편집 | {contextMenuRow.Path} | {info.Name} | Ctrl+S 저장 / Esc 취소";
-            status.Text = "원본 편집 중 - Ctrl+S 저장 / Esc 취소";
+                $"編輯原始檔 | {contextMenuRow.Path} | {info.Name} | Ctrl+S 儲存 / Esc 取消";
+            status.Text = "編輯原始檔中 - Ctrl+S 儲存 / Esc 取消";
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "원본 파일 열기 실패",
+            MessageBox.Show(this, ex.Message, "開啟原始檔失敗",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
@@ -1075,12 +1265,12 @@ internal sealed class ClientInspectorForm : Form
 
             string saved = editFilePath;
             ExitEditMode();
-            status.Text = $"원본 저장 완료: {saved} | 백업: {backup}";
+            status.Text = $"原始檔儲存完成: {saved} | 備份: {backup}";
             grid.Refresh();
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "원본 저장 실패",
+            MessageBox.Show(this, ex.Message, "儲存原始檔失敗",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
@@ -1092,7 +1282,7 @@ internal sealed class ClientInspectorForm : Form
 
         textPreview.Text = editOriginalText;
         ExitEditMode();
-        status.Text = "원본 수정 취소";
+        status.Text = "已取消編輯原始檔";
     }
 
     private void ExitEditMode()
@@ -1140,7 +1330,7 @@ internal sealed class ClientInspectorForm : Form
     {
         using var dlg = new FolderBrowserDialog
         {
-            Description = "현재 사용하는 리니지 클라이언트 폴더를 선택하세요.",
+            Description = "請選擇目前使用的天堂客戶端資料夾。",
             UseDescriptionForTitle = true
         };
 
@@ -1153,11 +1343,11 @@ internal sealed class ClientInspectorForm : Form
     {
         if (string.IsNullOrWhiteSpace(rootPath) || !Directory.Exists(rootPath))
         {
-            MessageBox.Show(this, "먼저 클라이언트 폴더를 선택하세요.");
+            MessageBox.Show(this, "請先選擇客戶端資料夾。");
             return;
         }
 
-        SetBusy(true, "전체 검사 중...");
+        SetBusy(true, "全部檢查中...");
 
         try
         {
@@ -1180,12 +1370,12 @@ internal sealed class ClientInspectorForm : Form
             globalSearchResults = null;
             ApplyFilter();
 
-            status.Text = $"완료: 전체 {allRows.Count:N0}개";
+            status.Text = $"完成：共 {allRows.Count:N0} 個項目";
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.ToString(), "검사 오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            status.Text = "검사 실패";
+            MessageBox.Show(this, ex.ToString(), "檢查錯誤", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            status.Text = "檢查失敗";
         }
         finally
         {
@@ -1253,7 +1443,7 @@ internal sealed class ClientInspectorForm : Form
     {
         using var dlg = new FolderBrowserDialog
         {
-            Description = "검색할 서버팩 폴더를 선택하세요.",
+            Description = "請選擇要搜尋的伺服器包資料夾。",
             UseDescriptionForTitle = true
         };
 
@@ -1262,7 +1452,7 @@ internal sealed class ClientInspectorForm : Form
         string serverRoot = dlg.SelectedPath;
         serverRootPath = serverRoot;
 
-        SetBusy(true, "서버팩 폴더 분석 중...");
+        SetBusy(true, "正在分析伺服器包資料夾...");
         try
         {
             externalServerRows.Clear();
@@ -1280,13 +1470,13 @@ internal sealed class ClientInspectorForm : Form
             int pscCount = externalServerRows.Count(x => x.Extension.Equals(".psc", StringComparison.OrdinalIgnoreCase));
 
             status.Text =
-                $"서버팩 폴더 추가 완료: {Path.GetFileName(serverRoot)} | 파일 {externalServerRows.Count:N0}개 | " +
-                $"내용검색 {textCount:N0}개 | PSC {pscCount:N0}개";
+                $"伺服器包資料夾已加入: {Path.GetFileName(serverRoot)} | 檔案 {externalServerRows.Count:N0} 個 | " +
+                $"內容索引 {textCount:N0} 個 | PSC {pscCount:N0} 個";
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.ToString(), "서버팩 폴더 분석 오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            status.Text = "서버팩 폴더 분석 실패";
+            MessageBox.Show(this, ex.ToString(), "伺服器包資料夾分析錯誤", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            status.Text = "伺服器包資料夾分析失敗";
         }
         finally
         {
@@ -1353,14 +1543,14 @@ internal sealed class ClientInspectorForm : Form
     {
         using var dlg = new OpenFileDialog
         {
-            Title = "Navicat/DB 백업 파일 선택",
-            Filter = "Navicat PSC (*.psc)|*.psc|Navicat/DB 백업 (*.psc;*.nb3;*.sql;*.db;*.sqlite;*.bak;*.dump)|*.psc;*.nb3;*.sql;*.db;*.sqlite;*.bak;*.dump|모든 파일 (*.*)|*.*",
+            Title = "選擇 Navicat/DB 備份檔",
+            Filter = "Navicat PSC (*.psc)|*.psc|Navicat/DB 備份 (*.psc;*.nb3;*.sql;*.db;*.sqlite;*.bak;*.dump)|*.psc;*.nb3;*.sql;*.db;*.sqlite;*.bak;*.dump|所有檔案 (*.*)|*.*",
             Multiselect = true
         };
 
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
 
-        SetBusy(true, "DB 백업 분석 중...");
+        SetBusy(true, "正在分析 DB 備份...");
         try
         {
             externalBackupRows.Clear();
@@ -1373,7 +1563,7 @@ internal sealed class ClientInspectorForm : Form
                 var parent = new ViewRow
                 {
                     Source = "DB백업",
-                    Type = ext.Equals(".sql", StringComparison.OrdinalIgnoreCase) ? "HTML/텍스트" : "DB백업",
+                    Type = ext.Equals(".sql", StringComparison.OrdinalIgnoreCase) ? "HTML/文字" : "DB備份",
                     Path = fi.Name,
                     Container = fi.DirectoryName ?? "",
                     Extension = ext,
@@ -1406,11 +1596,11 @@ internal sealed class ClientInspectorForm : Form
 
             globalSearchResults = null;
             ApplyFilter();
-            status.Text = $"DB 백업 추가 완료: {dlg.FileNames.Length}개, 표시 항목 {externalBackupRows.Count:N0}개";
+            status.Text = $"DB 備份已加入: {dlg.FileNames.Length} 個，顯示項目 {externalBackupRows.Count:N0} 個";
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.ToString(), "DB 백업 분석 오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(this, ex.ToString(), "DB 備份分析錯誤", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         finally
         {
@@ -1478,23 +1668,178 @@ internal sealed class ClientInspectorForm : Form
 
     private void ApplyFilter()
     {
-        string type = cboType.SelectedItem?.ToString() ?? "전체";
+        string type = cboType.SelectedItem?.ToString() ?? "全部";
         IEnumerable<ViewRow> source = globalSearchResults ?? allRows;
 
-        currentRows = source
-            .Where(r => type == "전체" ||
-                        (type == "서버팩" ? r.Source == "서버팩" : r.Type == type))
+        var typeFiltered = source
+            .Where(r => type == "全部" ||
+                        (type == "伺服器包" ? r.Source == "서버팩" : r.Type == type))
             .ToList();
 
-        currentRows.Sort(CompareRowsNatural);
+        string prevContainer = cboContainer.SelectedItem?.ToString() ?? "全部容器";
+        var containers = typeFiltered
+            .Select(r => string.IsNullOrWhiteSpace(r.Container) ? "(無容器)" : r.Container)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c, StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
+        updatingContainerList = true;
+        cboContainer.BeginUpdate();
+        cboContainer.Items.Clear();
+        cboContainer.Items.Add("全部容器");
+        foreach (var c in containers)
+            cboContainer.Items.Add(c);
+        int matchedIndex = cboContainer.Items.IndexOf(prevContainer);
+        cboContainer.SelectedIndex = matchedIndex >= 0 ? matchedIndex : 0;
+        cboContainer.EndUpdate();
+        updatingContainerList = false;
+
+        string selectedContainer = cboContainer.SelectedItem?.ToString() ?? "全部容器";
+        string quickText = txtQuickFilter.Text.Trim();
+
+        IEnumerable<ViewRow> filtered = typeFiltered;
+        if (selectedContainer != "全部容器")
+        {
+            filtered = filtered.Where(r =>
+                selectedContainer == "(無容器)"
+                    ? string.IsNullOrWhiteSpace(r.Container)
+                    : string.Equals(r.Container, selectedContainer, StringComparison.OrdinalIgnoreCase));
+        }
+        if (quickText.Length > 0)
+        {
+            filtered = filtered.Where(r =>
+                r.Path.Contains(quickText, StringComparison.OrdinalIgnoreCase) ||
+                r.Container.Contains(quickText, StringComparison.OrdinalIgnoreCase));
+        }
+
+        groupBaseRows = filtered.ToList();
+
+        var groupCounts = groupBaseRows
+            .GroupBy(GetGroupKey, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+
+        currentGroups.Clear();
+        currentGroups.Add(new GroupEntry("*", $"全部 ({groupBaseRows.Count:N0})", groupBaseRows.Count));
+        foreach (var kv in groupCounts.OrderBy(k => k.Key, Comparer<string>.Create(NaturalCompare)))
+        {
+            currentGroups.Add(new GroupEntry(kv.Key, $"{kv.Key} ({kv.Value:N0})", kv.Value));
+        }
+
+        if (selectedGroupKey != "*" && !groupCounts.ContainsKey(selectedGroupKey))
+            selectedGroupKey = "*";
+
+        RefreshGroupListBox();
+        ApplySelectedGroup();
+    }
+
+    private static string GetGroupKey(ViewRow row)
+    {
+        string name = Path.GetFileNameWithoutExtension(row.Path.TrimEnd('\\', '/'));
+        var m = SprGroupRegex.Match(name);
+        if (m.Success)
+            return m.Groups["prefix"].Value;
+
+        if (name.Length > 0 && name.All(char.IsDigit))
+            return name;
+
+        return "(其他)";
+    }
+
+    private void RefreshGroupListBox()
+    {
+        string q = txtGroupFilter.Text.Trim();
+        var visible = q.Length == 0
+            ? currentGroups
+            : currentGroups
+                .Where(g => g.Key == "*" || g.Key.Contains(q, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+        updatingGroupList = true;
+        lstGroups.BeginUpdate();
+        lstGroups.Items.Clear();
+        int selectIdx = 0;
+        for (int i = 0; i < visible.Count; i++)
+        {
+            lstGroups.Items.Add(visible[i]);
+            if (string.Equals(visible[i].Key, selectedGroupKey, StringComparison.OrdinalIgnoreCase))
+                selectIdx = i;
+        }
+        if (lstGroups.Items.Count > 0)
+            lstGroups.SelectedIndex = selectIdx;
+        lstGroups.EndUpdate();
+        updatingGroupList = false;
+    }
+
+    private void ApplySelectedGroup()
+    {
+        currentRows = selectedGroupKey == "*"
+            ? groupBaseRows.ToList()
+            : groupBaseRows
+                .Where(r => string.Equals(GetGroupKey(r), selectedGroupKey, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+        currentRows.Sort(CompareRowsNatural);
+        BindCurrentPage();
+    }
+
+    private int GetSelectedPageSize()
+    {
+        string? sel = cboPageSize.SelectedItem?.ToString();
+        if (sel == "全部") return 0;
+        return int.TryParse(sel, out int size) && size > 0 ? size : 500;
+    }
+
+    private void BindCurrentPage()
+    {
+        int total = currentRows.Count;
+        int pageSize = GetSelectedPageSize();
+
+        List<ViewRow> pageRows;
+        int startIdx = 0;
+        int endIdx = 0;
+
+        if (pageSize <= 0 || total == 0)
+        {
+            totalPages = 1;
+            currentPage = 1;
+            pageRows = currentRows;
+            if (total > 0)
+            {
+                startIdx = 1;
+                endIdx = total;
+            }
+        }
+        else
+        {
+            totalPages = (int)Math.Ceiling(total / (double)pageSize);
+            if (currentPage < 1) currentPage = 1;
+            if (currentPage > totalPages) currentPage = totalPages;
+
+            int skip = (currentPage - 1) * pageSize;
+            pageRows = currentRows.Skip(skip).Take(pageSize).ToList();
+            startIdx = skip + 1;
+            endIdx = skip + pageRows.Count;
+        }
+
+        grid.SuspendLayout();
         grid.DataSource = null;
-        grid.DataSource = new BindingList<ViewRow>(currentRows);
+        grid.DataSource = new BindingList<ViewRow>(pageRows);
+        grid.ResumeLayout();
+
+        updatingPageControls = true;
+        numPage.Maximum = Math.Max(1, totalPages);
+        numPage.Value = Math.Clamp(currentPage, 1, totalPages);
+        numPage.Enabled = totalPages > 1;
+        lblTotalPages.Text = $"/ {totalPages:N0} 頁";
+        btnPrevPage.Enabled = currentPage > 1;
+        btnNextPage.Enabled = currentPage < totalPages;
+        lblPageInfo.Text = total == 0 ? "第 0-0 筆" : $"第 {startIdx:N0}-{endIdx:N0} / {total:N0} 筆";
+        updatingPageControls = false;
 
         if (globalSearchResults != null)
-            lblCount.Text = $"검색 {currentRows.Count:N0}/{globalSearchResults.Count:N0}";
+            lblCount.Text = $"搜尋 {total:N0}/{globalSearchResults.Count:N0}";
         else
-            lblCount.Text = $"{currentRows.Count:N0}/{allRows.Count:N0}";
+            lblCount.Text = $"{total:N0}/{allRows.Count:N0}";
     }
 
     private static int CompareRowsNatural(ViewRow? a, ViewRow? b)
@@ -1582,20 +1927,20 @@ internal sealed class ClientInspectorForm : Form
         {
             globalSearchResults = null;
             ApplyFilter();
-            status.Text = "통합 검색 초기화";
+            status.Text = "已重設整合搜尋";
             ResetSearchSourceStatus();
             return;
         }
 
         if (q.Length == 1 && !char.IsDigit(q[0]))
         {
-            MessageBox.Show(this, "한 글자 텍스트 검색은 잡결과가 너무 많아 제외했습니다.\n두 글자 이상 입력하세요.",
-                "정확 검색", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, "單一文字搜尋會產生過多雜訊，已略過。\n請輸入兩個以上的字元。",
+                "精準搜尋", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
         const int MaxResults = 500;
-        SetBusy(true, $"정확 통합 검색 중: {q}");
+        SetBusy(true, $"精準整合搜尋中: {q}");
         ResetSearchSourceStatus();
 
         try
@@ -1649,19 +1994,19 @@ internal sealed class ClientInspectorForm : Form
 
                     if (FileNameStartsWith(row.Path, q))
                     {
-                        match = "파일명 시작일치";
+                        match = "檔名前綴符合";
                     }
                     else if (!filePrefixOnly && !shortNumeric &&
                              !string.IsNullOrEmpty(row.SearchText) &&
                              StrictContains(row.SearchText, q))
                     {
-                        match = "의미있는 내용";
+                        match = "內容關鍵字符合";
                     }
                     else if (!filePrefixOnly && !shortNumeric &&
                              ShouldContentSearch(row) &&
                              await TextContentContainsAsync(row, q))
                     {
-                        match = "텍스트 내용";
+                        match = "文字內容符合";
                     }
 
                     if (match != null)
@@ -1674,7 +2019,7 @@ internal sealed class ClientInspectorForm : Form
                     if (done % 100 == 0 || done == total)
                     {
                         progress.Value = total == 0 ? 0 : Math.Min(100, (int)(done * 100L / total));
-                        status.Text = $"{area} 검색 {done:N0}/{total:N0} | 전체 발견 {results.Count:N0}";
+                        status.Text = $"{area} 搜尋 {done:N0}/{total:N0} | 共找到 {results.Count:N0}";
                         UpdateSourceHitDisplay(area, clientHits, serverHits, dbHits);
                         Application.DoEvents();
                     }
@@ -1701,7 +2046,7 @@ internal sealed class ClientInspectorForm : Form
                     foreach (var hit in pscHits)
                         AddResult(hit, "DB");
 
-                    status.Text = $"DB PSC 검색: {psc.Path} | DB 발견 {dbHits:N0}";
+                    status.Text = $"DB PSC 搜尋: {psc.Path} | DB 找到 {dbHits:N0}";
                     UpdateSourceHitDisplay("DB", clientHits, serverHits, dbHits);
                     Application.DoEvents();
 
@@ -1725,7 +2070,7 @@ internal sealed class ClientInspectorForm : Form
                         foreach (var hit in sqlMatches)
                             AddResult(hit, "DB");
 
-                        status.Text = $"DB SQL 검색: {Path.GetFileName(sql.SourceKey)} | DB 발견 {dbHits:N0}";
+                        status.Text = $"DB SQL 搜尋: {Path.GetFileName(sql.SourceKey)} | DB 找到 {dbHits:N0}";
                         UpdateSourceHitDisplay("DB", clientHits, serverHits, dbHits);
                         Application.DoEvents();
 
@@ -1772,7 +2117,7 @@ internal sealed class ClientInspectorForm : Form
                         foreach (var hit in pscHits)
                             AddResult(hit, "서버");
 
-                        status.Text = $"서버 PSC 검색: {psc.Path} | 서버 발견 {serverHits:N0}";
+                        status.Text = $"伺服器 PSC 搜尋: {psc.Path} | 伺服器找到 {serverHits:N0}";
                         UpdateSourceHitDisplay("서버", clientHits, serverHits, dbHits);
                         Application.DoEvents();
 
@@ -1815,26 +2160,26 @@ internal sealed class ClientInspectorForm : Form
             if (shortNumeric)
             {
                 status.Text =
-                    $"정확 검색 완료: '{q}' → {results.Count:N0}건 | " +
-                    $"클라 {clientHits:N0} / 서버 {serverHits:N0} / DB {dbHits:N0} | " +
-                    "1~3자리 숫자는 DB/본문 검색 제외";
+                    $"精準搜尋完成: '{q}' → {results.Count:N0} 筆 | " +
+                    $"客戶端 {clientHits:N0} / 伺服器 {serverHits:N0} / DB {dbHits:N0} | " +
+                    "1~3 位數已略過 DB/內容搜尋";
             }
             else
             {
                 status.Text = truncated
-                    ? $"정확 검색: '{q}' → {results.Count:N0}건 표시 | 클라 {clientHits:N0} / 서버 {serverHits:N0} / DB {dbHits:N0} | 500건 초과"
-                    : $"정확 검색 완료: '{q}' → {results.Count:N0}건 | 클라 {clientHits:N0} / 서버 {serverHits:N0} / DB {dbHits:N0}";
+                    ? $"精準搜尋: '{q}' → 顯示 {results.Count:N0} 筆 | 客戶端 {clientHits:N0} / 伺服器 {serverHits:N0} / DB {dbHits:N0} | 超過 500 筆"
+                    : $"精準搜尋完成: '{q}' → {results.Count:N0} 筆 | 客戶端 {clientHits:N0} / 伺服器 {serverHits:N0} / DB {dbHits:N0}";
             }
 
             FinishSearchSourceStatus(clientHits, serverHits, dbHits);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.ToString(), "통합 검색 오류", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            status.Text = "통합 검색 실패";
-            statusClient.Text = "클라: 오류";
-            statusServer.Text = "서버: 오류";
-            statusDb.Text = "DB: 오류";
+            MessageBox.Show(this, ex.ToString(), "整合搜尋錯誤", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            status.Text = "整合搜尋失敗";
+            statusClient.Text = "客戶端: 錯誤";
+            statusServer.Text = "伺服器: 錯誤";
+            statusDb.Text = "DB: 錯誤";
         }
         finally
         {
@@ -2028,7 +2373,7 @@ internal sealed class ClientInspectorForm : Form
             }
         }
 
-        return $"[PSC 압축해제 검색]\r\n원본 Offset: 0x{offset:X}\r\n\r\n" + sb;
+        return $"[PSC 解壓縮搜尋]\r\n原始偏移 Offset: 0x{offset:X}\r\n\r\n" + sb;
     }
 
     private static List<ViewRow> SearchSqlDump(string path, string query, int limit)
@@ -2059,14 +2404,14 @@ internal sealed class ClientInspectorForm : Form
                 results.Add(new ViewRow
                 {
                     Source = "DB SQL",
-                    Type = "DB백업",
-                    Path = string.IsNullOrWhiteSpace(table) ? $"SQL 행 {lineNo:N0}" : table,
+                    Type = "DB備份",
+                    Path = string.IsNullOrWhiteSpace(table) ? $"SQL 第 {lineNo:N0} 行" : table,
                     Container = $"{Path.GetFileName(path)} | line {lineNo:N0}",
                     Extension = ".sql",
                     SizeBytes = Encoding.UTF8.GetByteCount(line),
                     SourceKey = path,
                     SearchText = line,
-                    Match = $"DB 실제값 | {table} | line {lineNo:N0}"
+                    Match = $"DB 實際值 | {table} | line {lineNo:N0}"
                 });
             }
             else if (trimmed.StartsWith("CREATE TABLE ", StringComparison.OrdinalIgnoreCase))
@@ -2079,14 +2424,14 @@ internal sealed class ClientInspectorForm : Form
                 results.Add(new ViewRow
                 {
                     Source = "DB SQL",
-                    Type = "DB백업",
+                    Type = "DB備份",
                     Path = table,
                     Container = $"{Path.GetFileName(path)} | line {lineNo:N0}",
                     Extension = ".sql",
                     SizeBytes = Encoding.UTF8.GetByteCount(line),
                     SourceKey = path,
                     SearchText = line,
-                    Match = $"DB 테이블명 정확일치 | line {lineNo:N0}"
+                    Match = $"DB 資料表名稱精準符合 | line {lineNo:N0}"
                 });
             }
             else
@@ -2460,7 +2805,7 @@ internal sealed class ClientInspectorForm : Form
             currentRow.SizeBytes = storedSpr.LongLength;
             grid.Refresh();
 
-            status.Text = $"SPR 원본 저장 완료: {path} | 백업: {firstBackup}";
+            status.Text = $"SPR 原始檔儲存完成: {path} | 備份: {firstBackup}";
             return;
         }
 
@@ -2469,7 +2814,7 @@ internal sealed class ClientInspectorForm : Form
             string idxPath = currentRow.SourceKey;
 
             if (!scanners.TryGetValue(idxPath, out var scanner))
-                throw new InvalidOperationException("선택한 SPR의 IDX/PAK 스캐너를 찾을 수 없습니다.");
+                throw new InvalidOperationException("找不到所選 SPR 的 IDX/PAK 掃描器。");
 
             bool supportedPak =
                 scanner.Format.Equals("LEGACY28", StringComparison.OrdinalIgnoreCase) ||
@@ -2478,8 +2823,8 @@ internal sealed class ClientInspectorForm : Form
             if (!supportedPak || scanner.DesEncrypted)
             {
                 throw new InvalidOperationException(
-                    $"현재 PAK 형식은 {scanner.Format}{(scanner.DesEncrypted ? " / DES" : "")} 입니다. " +
-                    "V3.4에서는 비암호화 LEGACY28 및 비암호화 _EXT PAK의 SPR 최소변경 저장을 지원합니다.");
+                    $"目前的 PAK 格式為 {scanner.Format}{(scanner.DesEncrypted ? " / DES" : "")}。" +
+                    "V3.4 僅支援未加密的 LEGACY28 與未加密 _EXT PAK 之 SPR 最小變更儲存。");
             }
 
             string pakPath = Path.ChangeExtension(idxPath, ".pak");
@@ -2505,13 +2850,13 @@ internal sealed class ClientInspectorForm : Form
                         x.FileName.Equals(currentRow.Path, StringComparison.OrdinalIgnoreCase));
 
                     if (verifyEntry == null)
-                        throw new InvalidDataException("저장 후 SPR 엔트리를 다시 찾지 못했습니다.");
+                        throw new InvalidDataException("儲存後找不到對應的 SPR 項目。");
 
                     byte[] verifyBytes = verify.Extract(verifyEntry);
                     if (!verifyBytes.AsSpan().SequenceEqual(storedSpr))
                     {
                         throw new InvalidDataException(
-                            $"저장 후 SPR 검증 실패: expected={storedSpr.Length:N0}, actual={verifyBytes.Length:N0}");
+                            $"儲存後 SPR 驗證失敗: expected={storedSpr.Length:N0}, actual={verifyBytes.Length:N0}");
                     }
                 }
             }
@@ -2528,7 +2873,7 @@ internal sealed class ClientInspectorForm : Form
                 }
                 catch { }
 
-                status.Text = "SPR 저장 실패 - IDX/PAK 자동 복원 완료";
+                status.Text = "SPR 儲存失敗 - 已自動還原 IDX/PAK";
                 throw;
             }
 
@@ -2541,12 +2886,12 @@ internal sealed class ClientInspectorForm : Form
             grid.Refresh();
 
             status.Text =
-                $"PAK SPR 최소변경 저장/검증 완료: {currentRow.Path} | mode={saveMode} | IDX/PAK 백업 생성 완료";
+                $"PAK SPR 最小變更儲存/驗證完成: {currentRow.Path} | mode={saveMode} | 已建立 IDX/PAK 備份";
             return;
         }
 
         throw new InvalidOperationException(
-            "이 위치의 SPR은 원본에 직접 저장할 수 없습니다. '선택 추출'로 수정 SPR을 저장해 사용할 수 있습니다.");
+            "此位置的 SPR 無法直接存回原始檔。請使用「匯出選取項目」保存修改後的 SPR。");
     }
 
     private void ShowImage(byte[] data)
@@ -2571,17 +2916,17 @@ internal sealed class ClientInspectorForm : Form
 
         string sourceText = currentRow == null ? "" :
             currentRow.Source == "PAK 내부"
-                ? $"PAK 내부 | {currentRow.Container}"
+                ? $"PAK 內部 | {currentRow.Container}"
                 : GetOriginalFilePath(currentRow) ?? currentRow.Source;
 
         lblImageOriginalInfo.Text =
-            $"원본  {original.Width} × {original.Height}px | {DetectImageFormat(data)} | " +
+            $"原圖  {original.Width} × {original.Height}px | {DetectImageFormat(data)} | " +
             $"{original.PixelFormat} | {data.LongLength:N0} bytes | " +
             $"DPI {original.HorizontalResolution:0.#}×{original.VerticalResolution:0.#}\r\n" +
-            $"위치: {sourceText}";
+            $"位置: {sourceText}";
 
         lblImageModifiedInfo.Text =
-            $"수정본  {original.Width} × {original.Height}px | 아직 원본과 동일";
+            $"修改版  {original.Width} × {original.Height}px | 尚未修改（與原圖相同）";
 
         imageCompareHost.Visible = true;
         imageCompareHost.BringToFront();
@@ -2589,7 +2934,7 @@ internal sealed class ClientInspectorForm : Form
         imageToolBar.BringToFront();
 
         lblInfo.Text +=
-            $" | 원본 이미지 {original.Width}x{original.Height} | {DetectImageFormat(data)} | {original.PixelFormat}";
+            $" | 原始圖片 {original.Width}x{original.Height} | {DetectImageFormat(data)} | {original.PixelFormat}";
     }
 
     private async Task RenderSprFrameAsync()
@@ -2613,7 +2958,7 @@ internal sealed class ClientInspectorForm : Form
         catch (Exception ex)
         {
             StopSprAuto();
-            lblSpr.Text = "SPR 표시 실패: " + ex.Message;
+            lblSpr.Text = "SPR 顯示失敗: " + ex.Message;
         }
         finally
         {
@@ -2635,13 +2980,13 @@ internal sealed class ClientInspectorForm : Form
             return;
 
         sprAutoTimer.Start();
-        btnSprAuto.Text = "정지 ■";
+        btnSprAuto.Text = "停止 ■";
     }
 
     private void StopSprAuto()
     {
         sprAutoTimer.Stop();
-        btnSprAuto.Text = "자동 ▶";
+        btnSprAuto.Text = "自動 ▶";
     }
 
     private void AdvanceSprFrame()
@@ -2656,30 +3001,167 @@ internal sealed class ClientInspectorForm : Form
         numSprFrame.Value = next;
     }
 
+    private List<ViewRow> GetSelectedRowsOrdered()
+    {
+        return grid.SelectedRows
+            .Cast<DataGridViewRow>()
+            .OrderBy(r => r.Index)
+            .Select(r => r.DataBoundItem as ViewRow)
+            .Where(r => r != null)
+            .Cast<ViewRow>()
+            .ToList();
+    }
+
+    private async Task<bool> ExportSelectedSprFramesAsync()
+    {
+        var sprRows = GetSelectedRowsOrdered()
+            .Where(r => r.Extension.Equals(".spr", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        if (sprRows.Count <= 1)
+            return false;
+
+        string baseFolder = Path.Combine(GetExtractFolder(), "SPR");
+        Directory.CreateDirectory(baseFolder);
+
+        int okSpr = 0;
+        int totalFrames = 0;
+        var errors = new List<string>();
+
+        SetBusy(true, $"批次匯出 SPR 影格中... (0/{sprRows.Count})");
+        try
+        {
+            for (int idx = 0; idx < sprRows.Count; idx++)
+            {
+                var row = sprRows[idx];
+                status.Text = $"批次匯出 SPR 影格中 ({idx + 1}/{sprRows.Count}): {row.Path}";
+                progress.Value = Math.Min(100, (int)((idx + 1) * 100L / sprRows.Count));
+                Application.DoEvents();
+
+                try
+                {
+                    byte[] raw = await ReadBytesAsync(row);
+                    byte[] decoded = SpriteCodec.DecodeIfNeeded(raw);
+                    var info = SprInfo.Analyze(decoded);
+
+                    if (info.FrameCount <= 0)
+                        throw new InvalidDataException("影格數為 0 或格式無法解析");
+
+                    string stem = Path.GetFileNameWithoutExtension(row.Path.TrimEnd('\\', '/'));
+                    foreach (char ch in Path.GetInvalidFileNameChars())
+                        stem = stem.Replace(ch, '_');
+
+                    string folder = Path.Combine(baseFolder, stem);
+                    Directory.CreateDirectory(folder);
+
+                    int count = info.FrameCount;
+                    await Task.Run(() =>
+                    {
+                        for (int f = 0; f < count; f++)
+                        {
+                            using Bitmap bmp = SprDecoder.DecodeFrame(decoded, f);
+                            bmp.Save(Path.Combine(folder, $"frame_{f:D3}.png"), System.Drawing.Imaging.ImageFormat.Png);
+                        }
+                    });
+
+                    okSpr++;
+                    totalFrames += count;
+                }
+                catch (Exception ex)
+                {
+                    errors.Add($"{row.Path}: {ex.Message}");
+                }
+            }
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+
+        string msg = $"已批次匯出 {okSpr}/{sprRows.Count} 個 SPR，共 {totalFrames:N0} 張影格 PNG。\n\n輸出資料夾：\n{baseFolder}";
+        if (errors.Count > 0)
+            msg += $"\n\n失敗 {errors.Count} 筆：\n" + string.Join("\n", errors.Take(10));
+
+        status.Text = $"批次匯出完成：{okSpr}/{sprRows.Count} 個 SPR（{totalFrames:N0} 張 PNG）";
+        MessageBox.Show(this, msg, "批次匯出全部影格 PNG", MessageBoxButtons.OK,
+            errors.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
+        return true;
+    }
+
     private async Task SaveSelectedAsync()
     {
-        if (currentRaw == null || currentRow == null)
+        var selectedRows = GetSelectedRowsOrdered();
+        if (selectedRows.Count == 0 && currentRow != null && currentRaw != null)
+            selectedRows.Add(currentRow);
+
+        if (selectedRows.Count == 0)
         {
-            MessageBox.Show(this, "먼저 파일을 선택하세요.");
+            MessageBox.Show(this, "請先選取要匯出的檔案。");
             return;
         }
 
         string folder = GetExtractFolder();
         Directory.CreateDirectory(folder);
 
-        string safeName = Path.GetFileName(currentRow.Path.TrimEnd('\\', '/'));
-        if (string.IsNullOrWhiteSpace(safeName))
-            safeName = string.IsNullOrWhiteSpace(currentName) ? "selected.bin" : currentName;
+        if (selectedRows.Count == 1 && currentRaw != null && currentRow == selectedRows[0])
+        {
+            string safeName = Path.GetFileName(selectedRows[0].Path.TrimEnd('\\', '/'));
+            if (string.IsNullOrWhiteSpace(safeName))
+                safeName = string.IsNullOrWhiteSpace(currentName) ? "selected.bin" : currentName;
 
-        string target = MakeUniquePath(Path.Combine(folder, safeName));
-        await File.WriteAllBytesAsync(target, currentRaw);
+            string target = MakeUniquePath(Path.Combine(folder, safeName));
+            await File.WriteAllBytesAsync(target, currentRaw);
 
-        status.Text = $"추출 완료: {target}";
-        MessageBox.Show(this,
-            $"선택한 원본을 추출했습니다.\n\n{target}",
-            "선택 추출 완료",
-            MessageBoxButtons.OK,
-            MessageBoxIcon.Information);
+            status.Text = $"匯出完成: {target}";
+            MessageBox.Show(this,
+                $"已匯出選取的原始檔案。\n\n{target}",
+                "匯出選取項目完成",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+            return;
+        }
+
+        int okCount = 0;
+        var errors = new List<string>();
+        SetBusy(true, $"批次匯出選取項目中... (0/{selectedRows.Count})");
+        try
+        {
+            for (int i = 0; i < selectedRows.Count; i++)
+            {
+                var row = selectedRows[i];
+                status.Text = $"批次匯出中 ({i + 1}/{selectedRows.Count}): {row.Path}";
+                progress.Value = Math.Min(100, (int)((i + 1) * 100L / selectedRows.Count));
+                Application.DoEvents();
+
+                try
+                {
+                    byte[] data = await ReadBytesAsync(row);
+                    string safeName = Path.GetFileName(row.Path.TrimEnd('\\', '/'));
+                    if (string.IsNullOrWhiteSpace(safeName))
+                        safeName = $"selected_{i + 1}.bin";
+
+                    string target = MakeUniquePath(Path.Combine(folder, safeName));
+                    await File.WriteAllBytesAsync(target, data);
+                    okCount++;
+                }
+                catch (Exception ex)
+                {
+                    errors.Add($"{row.Path}: {ex.Message}");
+                }
+            }
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+
+        string msg = $"已匯出 {okCount}/{selectedRows.Count} 個檔案。\n\n輸出資料夾：\n{folder}";
+        if (errors.Count > 0)
+            msg += $"\n\n失敗 {errors.Count} 筆：\n" + string.Join("\n", errors.Take(10));
+
+        status.Text = $"批次匯出完成：{okCount}/{selectedRows.Count} 個檔案";
+        MessageBox.Show(this, msg, "批次匯出完成", MessageBoxButtons.OK,
+            errors.Count > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
     }
 
     private static string GetExtractFolder()
@@ -3287,13 +3769,13 @@ internal sealed class ClientInspectorForm : Form
 
     internal sealed class ViewRow
     {
-        [DisplayName("위치")] public string Source { get; set; } = "";
-        [DisplayName("종류")] public string Type { get; set; } = "";
-        [DisplayName("파일/내부경로")] public string Path { get; set; } = "";
+        [DisplayName("位置")] public string Source { get; set; } = "";
+        [DisplayName("類型")] public string Type { get; set; } = "";
+        [DisplayName("檔案/內部路徑")] public string Path { get; set; } = "";
         [DisplayName("IDX/PAK")] public string Container { get; set; } = "";
-        [DisplayName("확장자")] public string Extension { get; set; } = "";
-        [DisplayName("크기")] public long SizeBytes { get; set; }
-        [DisplayName("검색일치")] public string Match { get; set; } = "";
+        [DisplayName("副檔名")] public string Extension { get; set; } = "";
+        [DisplayName("大小")] public long SizeBytes { get; set; }
+        [DisplayName("搜尋符合")] public string Match { get; set; } = "";
         [Browsable(false)] public string SourceKey { get; set; } = "";
         [Browsable(false)] public string SearchText { get; set; } = "";
     }
