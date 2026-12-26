@@ -17,7 +17,7 @@
 cd ClientInspector
 dotnet publish -c Release -r win-x64 --self-contained true
 
-English Overview
+# English Overview
 This fork is based on joyjoyjoy8112-pixel/LineageSpriteStudio. Only the ClientInspector (LineageClientInspector) subproject has been modified; the main LineageSpriteStudio project at the root remains untouched.
 
 Changes in This Fork
