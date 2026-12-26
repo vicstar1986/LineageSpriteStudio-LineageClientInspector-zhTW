@@ -1,3 +1,46 @@
+# LineageClientInspector — 繁體中文修改版 (zh-TW Mod)
+
+本分支 Fork 自 [joyjoyjoy8112-pixel/LineageSpriteStudio](https://github.com/joyjoyjoy8112-pixel/LineageSpriteStudio)，僅針對子專案 **`ClientInspector`（`LineageClientInspector`）** 進行介面中文化與瀏覽體驗優化，根目錄 `LineageSpriteStudio` 主程式維持原狀未修改。
+
+## 本次修改內容
+- **繁體中文化**：`ClientInspectorForm.cs` 與 `SprEditorPanel.cs` 介面、提示、搜尋狀態、編譯訊息與錯誤訊息繁體中文化，並修正 DB 備份／SQL 類型的下拉篩選比對。
+- **編號群組清單**：新增最左側「編號群組」清單，將 `51-0.spr`～`51-47.spr` 等同編號動作檔合併顯示為 `51 (48)`，點選後右側清單即時顯示該群組。
+- **即時篩選與容器篩選**：新增即時檔名／路徑／編號篩選列（輸入即篩選）與 `IDX/PAK` 容器下拉篩選。
+- **分頁瀏覽**：清單預設每頁顯示 500 筆（可切換 `200` / `500` / `1000` / `2000` / `全部`），避免大量檔案造成捲動軸難拖曳。
+- **複選功能**：支援多筆選取與批次操作（如批次匯出 SPR 影格）。
+
+# 致謝與來源
+原始程式版權與功勞歸屬於 [joyjoyjoy8112-pixel/LineageSpriteStudio](https://github.com/joyjoyjoy8112-pixel/LineageSpriteStudio)。若原作者對此分支有任何疑慮，或希望調整／移除，歡迎開 Issue 或直接聯繫告知。
+
+## 編譯方式
+```powershell
+cd ClientInspector
+dotnet publish -c Release -r win-x64 --self-contained true
+
+English Overview
+This fork is based on joyjoyjoy8112-pixel/LineageSpriteStudio. Only the ClientInspector (LineageClientInspector) subproject has been modified; the main LineageSpriteStudio project at the root remains untouched.
+
+Changes in This Fork
+Traditional Chinese (zh-TW) Localization: Translated UI labels, dialogs, search statuses, build logs, and error messages in ClientInspectorForm.cs and SprEditorPanel.cs, and fixed type filtering for DB backup / SQL entries.
+
+Grouped Sprite List: Added a left-hand group panel that groups action files such as 51-0.spr–51-47.spr into 51 (48) for faster browsing.
+
+Quick Filter & Container Filter: Added instant path/name/ID filtering and an IDX/PAK container dropdown filter.
+
+Pagination: Added paging to the main grid (default 500 rows per page; selectable 200 / 500 / 1000 / 2000 / All) for smoother scrolling with large client archives.
+
+Multi-Select Support: Enabled multi-row selection and batch actions (such as batch SPR frame export).
+
+Credits
+All credit for the original software goes to joyjoyjoy8112-pixel/LineageSpriteStudio. If the original author has any concerns or would like this fork adjusted or removed, please open an issue or reach out
+
+### Build
+```powershell
+cd ClientInspector
+dotnet publish -c Release -r win-x64 --self-contained true
+```
+
+
 # Lineage Sprite Studio V2.3.4
 
 리니지 1 클라이언트의 `Sprite00.idx/pak ~ Sprite15.idx/pak` 전체를 검색해서 특정 GFX의 동작 SPR을 자동으로 찾아 교체하는 Windows 도구입니다.
